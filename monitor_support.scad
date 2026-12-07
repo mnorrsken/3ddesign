@@ -12,7 +12,8 @@
 // centre of the curve in front of the monitor, -Y).
 // The left and right supports are mirror images: print one "right" and one "left".
 // "right" is the one under the right corner seen from the front; the corner end is +X.
-// The body tapers, wider at the bottom.
+// The body is a flat base plate, a narrow stem, and a head that flares out from the
+// stem to carry the groove. The flare is 45 deg or less, so it prints without supports.
 // Printed as modelled: flat side down, groove up.
 // Print fit_test first: it is the top of the right support only, to check the wing fit.
 
@@ -20,11 +21,17 @@ include <BOSL2/std.scad>
 
 part = "right"; // [right, left, fit_test]
 
-rest_h = 60;        // desk to the lowest point of the wing (the tip)
-base   = [110, 70]; // footprint, along the monitor x front to back
-top    = [90, 28];  // top size, along the monitor x front to back
-round1 = 6;         // vertical edges at the bottom
-round2 = 3;         // vertical edges at the top
+rest_h  = 60;        // desk to the lowest point of the wing (the tip). Variants: 60, 45, 35
+base    = [90, 56];  // base plate, along the monitor x front to back
+base_t  = 4;         // base plate thickness
+stem    = [44, 16];  // stem cross section, grows on low variants to keep the flare at 45 deg
+foot    = 6;         // 45 deg fillet where the stem meets the base plate
+flare_max = 28;      // height of the flare from the stem out to the head, less on low variants
+head_t  = 6;         // head thickness under the wing tip (lowest groove floor)
+top     = [90, 28];  // head size, along the monitor x front to back
+round1  = 6;         // vertical edges of the base plate
+round2  = 3;         // vertical edges of the head
+stem_r  = 4;         // vertical edges of the stem
 
 // monitor
 curve_r = 1000; // curve radius, the "R" number of the monitor
@@ -96,10 +103,32 @@ module top_profile() {
             ]);
 }
 
+head_z  = rest_h - head_t;                            // bottom of the head, top of the flare
+flare_h = min(flare_max, head_z - base_t - foot);     // leaves room for the foot
+flare_z = head_z - flare_h;                           // top of the stem
+stem_s  = [max(stem.x, top.x - 2 * flare_h), max(stem.y, top.y - 2 * flare_h)]; // flare <= 45 deg
+
+assert(flare_h > 0, "rest_h too low for base_t + foot + head_t");
+
+module body() {
+    $fn = 32;
+    // 0.01 into the foot, so the two are one solid and not two touching at a face
+    cuboid([base.x, base.y, base_t + 0.01], rounding=round1, edges="Z", anchor=BOTTOM);
+    up(base_t)
+        prismoid(size1=stem_s + [2, 2] * foot, size2=stem_s, h=foot, rounding1=stem_r + foot, rounding2=stem_r);
+    if (flare_z > base_t + foot)
+        up(base_t + foot)
+            prismoid(size1=stem_s, size2=stem_s, h=flare_z - base_t - foot, rounding=stem_r);
+    up(flare_z)
+        prismoid(size1=stem_s, size2=top, h=flare_h, rounding1=stem_r, rounding2=round2);
+    up(head_z)
+        prismoid(size1=top, size2=top, h=height - head_z, rounding=round2);
+}
+
 module support() {
     difference() {
         intersection() {
-            prismoid(size1=base, size2=top, h=height, rounding1=round1, rounding2=round2, $fn=32);
+            body();
             top_profile();
         }
         groove();
